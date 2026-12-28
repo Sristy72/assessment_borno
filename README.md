@@ -25,7 +25,7 @@ An offline-first Flutter mobile application built against the **LMS API** (`http
 ## Running the App
 
 ### Prerequisites
-- Flutter SDK (`3.27.x` / Dart `^3.12.2`)
+- Flutter SDK (`3.44.8` / Dart `^3.12.2`)
 - Android SDK (for APK builds / Android emulator)
 
 ### Setup & Run
