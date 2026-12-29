@@ -35,13 +35,3 @@ flutter analyze
 flutter test
 flutter run
 ```
-
-### Build Release APK
-```bash
-flutter build apk --release
-```
-Output APK: `build/app/outputs/flutter-apk/app-release.apk`
-
-### Demo Credentials
-- **Email**: `student@lms.test`
-- **Password**: `password123` (or tap **Use Demo** on the Login screen)
