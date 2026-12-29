@@ -133,37 +133,14 @@ class _LessonViewerScreenState extends State<LessonViewerScreen> {
     await _learningCtrl.addNote(
       lessonId: widget.lesson.id,
       body: text,
-      atSeconds:
-          (widget.lesson.type == 'video' || widget.lesson.type == 'audio')
-              ? _positionSeconds
-              : null,
     );
   }
 
   Future<void> _editNoteDialog(NoteModel note) async {
-    final ctrl = TextEditingController(text: note.body);
     final updated = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Edit Note'),
-        content: TextField(
-          controller: ctrl,
-          maxLines: 4,
-          decoration: const InputDecoration(hintText: 'Note text'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
+      builder: (ctx) => _EditNoteDialog(initialText: note.body),
     );
-    ctrl.dispose();
     if (updated != null && updated.isNotEmpty) {
       await _learningCtrl.editNote(note: note, body: updated);
     }
@@ -173,6 +150,31 @@ class _LessonViewerScreenState extends State<LessonViewerScreen> {
     final m = (sec ~/ 60).toString().padLeft(2, '0');
     final s = (sec % 60).toString().padLeft(2, '0');
     return '$m:$s';
+  }
+
+  String _fmtCreatedAt(DateTime dt) {
+    final local = dt.toLocal();
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final day = local.day.toString().padLeft(2, '0');
+    final month = months[local.month - 1];
+    final year = local.year;
+    final hour12 = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    final minute = local.minute.toString().padLeft(2, '0');
+    final period = local.hour >= 12 ? 'PM' : 'AM';
+    return '$day $month $year, $hour12:$minute $period';
   }
 
   @override
@@ -412,10 +414,8 @@ class _LessonViewerScreenState extends State<LessonViewerScreen> {
                     Expanded(
                       child: TextField(
                         controller: _noteController,
-                        decoration: InputDecoration(
-                          hintText: isMedia
-                              ? 'Add a note at ${_fmtSec(_positionSeconds)}...'
-                              : 'Write a study note (works offline)...',
+                        decoration: const InputDecoration(
+                          hintText: 'Write a study note...',
                         ),
                         onSubmitted: (_) => _addNote(),
                       ),
@@ -446,26 +446,13 @@ class _LessonViewerScreenState extends State<LessonViewerScreen> {
                         margin: const EdgeInsets.only(bottom: 8),
                         child: ListTile(
                           title: Text(note.body),
-                          subtitle: note.atSeconds != null
-                              ? InkWell(
-                                  onTap: () {
-                                    setState(
-                                      () => _positionSeconds = note.atSeconds!,
-                                    );
-                                  },
-                                  child: Text(
-                                    'At ${_fmtSec(note.atSeconds!)} • rev ${note.rev}',
-                                    style: const TextStyle(
-                                      color: AppColors.primaryButtonBright,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                )
-                              : Text(
-                                  'rev ${note.rev}',
-                                  style: const TextStyle(fontSize: 12),
-                                ),
+                          subtitle: Text(
+                            _fmtCreatedAt(note.createdAt),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -493,6 +480,53 @@ class _LessonViewerScreenState extends State<LessonViewerScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _EditNoteDialog extends StatefulWidget {
+  final String initialText;
+  const _EditNoteDialog({required this.initialText});
+
+  @override
+  State<_EditNoteDialog> createState() => _EditNoteDialogState();
+}
+
+class _EditNoteDialogState extends State<_EditNoteDialog> {
+  late final TextEditingController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: widget.initialText);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Edit Note'),
+      content: TextField(
+        controller: _ctrl,
+        maxLines: 4,
+        autofocus: true,
+        decoration: const InputDecoration(hintText: 'Note text'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _ctrl.text.trim()),
+          child: const Text('Save'),
+        ),
+      ],
     );
   }
 }
