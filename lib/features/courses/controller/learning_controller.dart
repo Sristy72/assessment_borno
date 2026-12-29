@@ -16,6 +16,7 @@ class LearningController extends GetxController {
         _syncEngine = syncEngine ?? SyncEngine.instance;
 
   final RxList<CourseModel> courses = <CourseModel>[].obs;
+  final Map<String, List<LessonModel>> _sessionLessonsCache = {};
   final RxString searchQuery = ''.obs;
   final RxString selectedCategory = 'All'.obs;
   final RxString selectedLevel = 'All'.obs;
@@ -40,7 +41,19 @@ class LearningController extends GetxController {
   }
 
   void loadFromLocal() {
-    courses.assignAll(_repo.getLocalCourses());
+    final enrolledLocal = _repo.getLocalCourses();
+    if (courses.isEmpty) {
+      courses.assignAll(enrolledLocal);
+    } else {
+      // Preserve in-memory catalog while keeping enrolled course data fresh.
+      final byId = <String, CourseModel>{
+        for (final c in courses) c.id: c,
+        for (final c in enrolledLocal) c.id: c,
+      };
+      final merged = byId.values.toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      courses.assignAll(merged);
+    }
     localDataRevision.value++;
   }
 
@@ -49,9 +62,14 @@ class LearningController extends GetxController {
     try {
       if (ConnectivityService.instance.isConnected) {
         await _syncEngine.syncNow();
-        await _repo.refreshCoursesFromApi();
+        final fetched = await _repo.fetchCatalogCoursesFromApi();
+        if (fetched.isNotEmpty) {
+          courses.assignAll(fetched);
+        }
+      } else {
+        courses.assignAll(_repo.getLocalCourses());
       }
-      loadFromLocal();
+      localDataRevision.value++;
     } finally {
       isRefreshing.value = false;
     }
@@ -100,17 +118,25 @@ class LearningController extends GetxController {
   int completedLessonsCount(String courseId) =>
       _repo.getCompletedLessonCount(courseId);
 
-  List<LessonModel> getLessons(String courseId) =>
-      _repo.getLocalLessons(courseId);
+  List<LessonModel> getLessons(String courseId) {
+    final local = _repo.getLocalLessons(courseId);
+    if (local.isNotEmpty) return local;
+    return _sessionLessonsCache[courseId] ?? const [];
+  }
 
   Future<List<LessonModel>> loadLessons(String courseId) async {
     final local = _repo.getLocalLessons(courseId);
     if (ConnectivityService.instance.isConnected) {
-      final updated = await _repo.fetchAndCacheLessons(courseId);
+      final updated = await _repo.fetchLessons(courseId);
+      if (!_repo.isEnrolled(courseId)) {
+        _sessionLessonsCache[courseId] = updated;
+      }
       localDataRevision.value++;
       return updated;
     }
-    return local;
+    return local.isNotEmpty
+        ? local
+        : (_sessionLessonsCache[courseId] ?? const []);
   }
 
   ProgressModel? getLessonProgress(String lessonId) =>
@@ -120,7 +146,8 @@ class LearningController extends GetxController {
       _repo.getLocalNotesForLesson(lessonId);
 
   Future<void> toggleEnrollment(String courseId) async {
-    await _repo.toggleEnrollment(courseId);
+    final course = courses.firstWhereOrNull((c) => c.id == courseId);
+    await _repo.toggleEnrollment(courseId, course: course);
     loadFromLocal();
   }
 

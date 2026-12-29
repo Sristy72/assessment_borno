@@ -4,7 +4,6 @@ import 'package:get/get.dart';
 import '../../../core/network/lms_websocket_client.dart';
 import '../../../core/storage/local_database.dart';
 import '../../../core/sync/sync_engine.dart';
-import '../../../core/sync/sync_models.dart';
 import '../../../core/theme/app_colors.dart';
 
 class SyncCenterScreen extends StatelessWidget {
@@ -38,7 +37,6 @@ class SyncCenterScreen extends StatelessWidget {
       body: Obx(() {
         final _ = sync.syncRevision.value;
         final stats = db.getStorageStats();
-        final outbox = sync.outboxItems;
         final cursor = db.getSyncCursor();
         final wsState = ws.connectionState.value;
 
@@ -140,9 +138,9 @@ class SyncCenterScreen extends StatelessWidget {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        _StatChip('Courses', stats['courses'] ?? 0),
-                        _StatChip('Lessons', stats['lessons'] ?? 0),
-                        _StatChip('Enrollments', stats['enrollments'] ?? 0),
+                        _StatChip('Enrolled Courses', stats['courses'] ?? 0),
+                        _StatChip('Enrolled Lessons', stats['lessons'] ?? 0),
+                        // _StatChip('Enrollments', stats['enrollments'] ?? 0),
                         _StatChip('Progress', stats['progress'] ?? 0),
                         _StatChip('Notes', stats['notes'] ?? 0),
                         _StatChip('Bookmarks', stats['bookmarks'] ?? 0),
@@ -156,39 +154,6 @@ class SyncCenterScreen extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 16),
-            Text(
-              'Outbox Mutation Queue (${outbox.length})',
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 8),
-            if (outbox.isEmpty)
-              const Card(
-                child: Padding(
-                  padding: EdgeInsets.all(20),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.check_circle_outline_rounded,
-                        color: AppColors.successGreen,
-                      ),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'All local changes are synced with the server.',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              )
-            else
-              ...outbox.map(
-                (m) => _OutboxItemCard(mutation: m, sync: sync),
-              ),
           ],
         );
       }),
@@ -212,128 +177,6 @@ class _StatChip extends StatelessWidget {
       child: Text(
         '$label: $count',
         style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-      ),
-    );
-  }
-}
-
-class _OutboxItemCard extends StatelessWidget {
-  final OutboxMutation mutation;
-  final SyncEngine sync;
-
-  const _OutboxItemCard({required this.mutation, required this.sync});
-
-  @override
-  Widget build(BuildContext context) {
-    final isConflict = mutation.status == 'conflict';
-    final isRejected = mutation.status == 'rejected';
-    final color = isConflict
-        ? AppColors.warningAmber
-        : isRejected
-            ? AppColors.red
-            : AppColors.primaryButtonBright;
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    mutation.status.toUpperCase(),
-                    style: TextStyle(
-                      color: color,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    mutation.type,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Payload: ${mutation.data}',
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            if (mutation.errorMessage != null) ...[
-              const SizedBox(height: 6),
-              Text(
-                '${mutation.errorCode ?? 'ERROR'}: ${mutation.errorMessage}',
-                style: TextStyle(fontSize: 12, color: color),
-              ),
-            ],
-            if (isConflict && mutation.conflictRecord != null) ...[
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceVariant,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  'Server version (rev ${mutation.conflictRecord!['rev']}): ${mutation.conflictRecord!['body'] ?? mutation.conflictRecord}',
-                  style: const TextStyle(fontSize: 12),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () =>
-                          sync.resolveConflictKeepServer(mutation),
-                      child: const Text('Keep Server'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () => sync.resolveConflictUseLocal(mutation),
-                      child: const Text('Use Mine'),
-                    ),
-                  ),
-                ],
-              ),
-            ] else if (isRejected) ...[
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  OutlinedButton(
-                    onPressed: () => sync.retryRejected(mutation),
-                    child: const Text('Retry'),
-                  ),
-                  const SizedBox(width: 8),
-                  TextButton(
-                    onPressed: () => sync.dismissMutation(mutation.mutationId),
-                    child: const Text('Dismiss'),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }

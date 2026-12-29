@@ -63,7 +63,13 @@ class _LessonViewerScreenState extends State<LessonViewerScreen> {
     if (_isPlaying) {
       _pauseAndPersist();
     } else {
-      setState(() => _isPlaying = true);
+      setState(() {
+        // Allow replaying a lesson from the start after it has finished.
+        if (_positionSeconds >= _duration) {
+          _positionSeconds = 0;
+        }
+        _isPlaying = true;
+      });
       _playbackTimer?.cancel();
       _playbackTimer = Timer.periodic(const Duration(seconds: 1), (_) {
         if (!mounted) return;
@@ -289,9 +295,17 @@ class _LessonViewerScreenState extends State<LessonViewerScreen> {
                                   icon: Icon(
                                     _isPlaying
                                         ? Icons.pause_rounded
-                                        : Icons.play_arrow_rounded,
+                                        : (_positionSeconds >= _duration
+                                            ? Icons.replay_rounded
+                                            : Icons.play_arrow_rounded),
                                   ),
-                                  label: Text(_isPlaying ? 'Pause' : 'Play'),
+                                  label: Text(
+                                    _isPlaying
+                                        ? 'Pause'
+                                        : (_positionSeconds >= _duration
+                                            ? 'Replay'
+                                            : 'Play'),
+                                  ),
                                 ),
                                 const SizedBox(width: 8),
                                 OutlinedButton(

@@ -67,8 +67,9 @@ class LearningRepository {
     return completed;
   }
 
-  /// Refreshes published courses into Hive when online.
-  Future<void> refreshCoursesFromApi() async {
+  /// Fetches published courses from API (kept in memory for catalog browsing)
+  /// and only persists enrolled courses into Hive.
+  Future<List<CourseModel>> fetchCatalogCoursesFromApi() async {
     final res = await _apiClient.get<List<CourseModel>>(
       endpoint: ApiConstants.courses.list,
       queryParameters: {'page': 1, 'limit': 100},
@@ -78,15 +79,22 @@ class LearningRepository {
           .toList(),
     );
 
-    await res.fold((_) async {}, (success) async {
-      for (final course in success.data) {
-        await _db.upsertCourse(course.toJson());
-      }
-    });
+    return res.fold(
+      (_) => getLocalCourses(),
+      (success) async {
+        for (final course in success.data) {
+          if (_db.isEnrolled(course.id)) {
+            await _db.upsertCourse(course.toJson());
+          }
+        }
+        return success.data;
+      },
+    );
   }
 
-  /// Fetches course lessons from API when online and caches them in Hive.
-  Future<List<LessonModel>> fetchAndCacheLessons(String courseId) async {
+  /// Fetches course lessons from API when online.
+  /// Only caches lessons in Hive if the course is enrolled.
+  Future<List<LessonModel>> fetchLessons(String courseId) async {
     final res = await _apiClient.get<List<LessonModel>>(
       endpoint: ApiConstants.courses.lessons(courseId),
       fromJsonT: (json) => (json as List<dynamic>? ?? [])
@@ -95,13 +103,17 @@ class LearningRepository {
           .toList(),
     );
 
-    await res.fold((_) async {}, (success) async {
-      for (final lesson in success.data) {
-        await _db.upsertLesson(lesson.toJson());
-      }
-    });
-
-    return getLocalLessons(courseId);
+    return res.fold(
+      (_) => getLocalLessons(courseId),
+      (success) async {
+        if (_db.isEnrolled(courseId)) {
+          for (final lesson in success.data) {
+            await _db.upsertLesson(lesson.toJson());
+          }
+        }
+        return success.data;
+      },
+    );
   }
 
   NetworkResult<Map<String, dynamic>> fetchLessonPlayback(String lessonId) {
@@ -113,12 +125,17 @@ class LearningRepository {
 
   // -------------------- Offline-First Mutations --------------------
 
-  Future<void> toggleEnrollment(String courseId) async {
+  Future<void> toggleEnrollment(
+    String courseId, {
+    CourseModel? course,
+  }) async {
     final currentlyEnrolled = _db.isEnrolled(courseId);
     final now = DateTime.now().toUtc().toIso8601String();
 
     if (currentlyEnrolled) {
       await _db.deleteEnrollmentByIdOrCourse(courseId);
+      await _db.deleteCourse(courseId);
+      await _db.deleteLessonsForCourse(courseId);
       await _syncEngine.enqueueMutation(
         type: 'enrollment.delete',
         data: {'courseId': courseId},
@@ -131,10 +148,14 @@ class LearningRepository {
         'createdAt': now,
         'updatedAt': now,
       });
+      if (course != null) {
+        await _db.upsertCourse(course.toJson());
+      }
       await _syncEngine.enqueueMutation(
         type: 'enrollment.upsert',
         data: {'courseId': courseId},
       );
+      await fetchLessons(courseId);
     }
   }
 

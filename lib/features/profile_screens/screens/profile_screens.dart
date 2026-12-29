@@ -97,10 +97,14 @@ class ProfileScreen extends StatelessWidget {
                     children: [
                       ListTile(
                         leading: const Icon(Icons.sync_rounded),
-                        title: const Text('Offline Sync & Outbox'),
+                        title: const Text('Offline Sync'),
                         subtitle: Obx(
                           () => Text(
-                            '${sync.pendingCount.value} pending • ${sync.conflictCount.value} conflicts',
+                            sync.isSyncing.value
+                                ? 'Syncing...'
+                                : (sync.pendingCount.value > 0
+                                    ? '${sync.pendingCount.value} pending change(s)'
+                                    : 'Up to date'),
                           ),
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),

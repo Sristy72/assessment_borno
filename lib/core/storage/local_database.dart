@@ -192,6 +192,43 @@ class LocalDatabase {
   Future<void> deleteLesson(String lessonId) =>
       _deleteByKey(_lessonsBox, lessonId);
 
+  Future<void> deleteLessonsForCourse(String courseId) async {
+    final keysToDelete = <dynamic>[];
+    for (final entry in _lessonsBox.toMap().entries) {
+      final map = jsonDecode(entry.value) as Map<String, dynamic>;
+      if (map['courseId']?.toString() == courseId) {
+        keysToDelete.add(entry.key);
+      }
+    }
+    if (keysToDelete.isNotEmpty) {
+      await _lessonsBox.deleteAll(keysToDelete);
+    }
+  }
+
+  /// Removes any cached courses and lessons that are not currently enrolled.
+  Future<void> pruneUnenrolledCoursesAndLessons() async {
+    final enrolledIds = _enrollmentsBox.keys.map((k) => k.toString()).toSet();
+
+    final courseKeysToDelete = _coursesBox.keys
+        .where((k) => !enrolledIds.contains(k.toString()))
+        .toList();
+    if (courseKeysToDelete.isNotEmpty) {
+      await _coursesBox.deleteAll(courseKeysToDelete);
+    }
+
+    final lessonKeysToDelete = <dynamic>[];
+    for (final entry in _lessonsBox.toMap().entries) {
+      final map = jsonDecode(entry.value) as Map<String, dynamic>;
+      final courseId = map['courseId']?.toString() ?? '';
+      if (!enrolledIds.contains(courseId)) {
+        lessonKeysToDelete.add(entry.key);
+      }
+    }
+    if (lessonKeysToDelete.isNotEmpty) {
+      await _lessonsBox.deleteAll(lessonKeysToDelete);
+    }
+  }
+
   // -------------------- Enrollments (keyed by courseId) --------------------
 
   List<Map<String, dynamic>> getEnrollments() => _readAll(_enrollmentsBox);

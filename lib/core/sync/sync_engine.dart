@@ -310,7 +310,17 @@ class SyncEngine extends GetxController {
               .map(SyncChange.fromJson)
               .toList();
 
+          // Apply enrollments, bookmarks, progress, and notes first so we know
+          // which courses are enrolled before storing course/lesson rows.
+          final deferredContentChanges = <SyncChange>[];
           for (final change in rawChanges) {
+            if (change.entity == 'course' || change.entity == 'lesson') {
+              deferredContentChanges.add(change);
+            } else {
+              await _applySyncChange(change);
+            }
+          }
+          for (final change in deferredContentChanges) {
             await _applySyncChange(change);
           }
 
@@ -327,6 +337,8 @@ class SyncEngine extends GetxController {
       }
     }
 
+    // Keep only enrolled courses and their lessons in the local database.
+    await _db.pruneUnenrolledCoursesAndLessons();
     return true;
   }
 
@@ -336,7 +348,8 @@ class SyncEngine extends GetxController {
       case 'course':
         if (change.op == 'delete') {
           await _db.deleteCourse(change.id);
-        } else if (record != null) {
+          await _db.deleteLessonsForCourse(change.id);
+        } else if (record != null && _db.isEnrolled(change.id)) {
           await _db.upsertCourse(record);
         }
         break;
@@ -344,7 +357,10 @@ class SyncEngine extends GetxController {
         if (change.op == 'delete') {
           await _db.deleteLesson(change.id);
         } else if (record != null) {
-          await _db.upsertLesson(record);
+          final courseId = record['courseId']?.toString() ?? '';
+          if (_db.isEnrolled(courseId)) {
+            await _db.upsertLesson(record);
+          }
         }
         break;
       case 'enrollment':
